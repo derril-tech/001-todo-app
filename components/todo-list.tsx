@@ -2,7 +2,7 @@
 
 import type React from "react";
 import { useState, useEffect } from "react";
-import { Trash2, Edit3, Check, X, Plus, LogIn, LogOut } from "lucide-react";
+import { Trash2, Edit3, Check, X, Plus, LogIn, LogOut, Circle, CheckCircle } from "lucide-react";
 import { auth, provider, db } from "@/lib/firebase";
 import { signInWithPopup, signOut, onAuthStateChanged, User } from "firebase/auth";
 import { 
@@ -22,6 +22,7 @@ interface Task {
   id: string;
   text: string;
   isEditing: boolean;
+  completed: boolean;
   createdAt: any;
   userId: string;
 }
@@ -51,7 +52,7 @@ export default function ToDoList() {
     }
 
     const tasksQuery = query(
-      collection(db, "tasks"),
+      collection(db, "todos"),
       where("userId", "==", user.uid),
       orderBy("createdAt", "desc")
     );
@@ -60,7 +61,8 @@ export default function ToDoList() {
       const tasksData = snapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data(),
-        isEditing: false
+        isEditing: false,
+        completed: doc.data().completed || false
       })) as Task[];
       setTasks(tasksData);
     });
@@ -87,9 +89,10 @@ export default function ToDoList() {
   const addTask = async () => {
     if (inputValue.trim() !== "" && user) {
       try {
-        await addDoc(collection(db, "tasks"), {
+        await addDoc(collection(db, "todos"), {
           text: inputValue.trim(),
           userId: user.uid,
+          completed: false,
           createdAt: serverTimestamp(),
         });
         setInputValue("");
@@ -101,7 +104,7 @@ export default function ToDoList() {
 
   const deleteTask = async (id: string) => {
     try {
-      await deleteDoc(doc(db, "tasks", id));
+              await deleteDoc(doc(db, "todos", id));
     } catch (error) {
       console.error("Error deleting task:", error);
     }
@@ -121,7 +124,7 @@ export default function ToDoList() {
   const saveEdit = async (id: string) => {
     if (editValue.trim() !== "") {
       try {
-        await updateDoc(doc(db, "tasks", id), {
+        await updateDoc(doc(db, "todos", id), {
           text: editValue.trim(),
         });
         setTasks(
@@ -145,6 +148,19 @@ export default function ToDoList() {
       )
     );
     setEditValue("");
+  };
+
+  const toggleComplete = async (id: string) => {
+    const task = tasks.find(t => t.id === id);
+    if (task) {
+      try {
+        await updateDoc(doc(db, "todos", id), {
+          completed: !task.completed,
+        });
+      } catch (error) {
+        console.error("Error updating task completion:", error);
+      }
+    }
   };
 
   const handleKeyPress = (e: React.KeyboardEvent, action: () => void) => {
@@ -267,7 +283,11 @@ export default function ToDoList() {
                 tasks.map((task) => (
                   <div
                     key={task.id}
-                    className="flex items-center gap-3 p-4 bg-gray-50 rounded-lg border border-gray-200 hover:shadow-md transition-all duration-200"
+                    className={`flex items-center gap-3 p-4 rounded-lg border transition-all duration-200 ${
+                      task.completed 
+                        ? "bg-green-50 border-green-200 hover:shadow-md" 
+                        : "bg-gray-50 border-gray-200 hover:shadow-md"
+                    }`}
                   >
                     {task.isEditing ? (
                       <>
@@ -296,7 +316,24 @@ export default function ToDoList() {
                       </>
                     ) : (
                       <>
-                        <span className="flex-1 text-gray-800 break-words">
+                        <button
+                          onClick={() => toggleComplete(task.id)}
+                          className="p-2 text-green-600 hover:bg-green-100 rounded-lg transition-colors duration-200"
+                          title={task.completed ? "Mark as incomplete" : "Mark as complete"}
+                        >
+                          {task.completed ? (
+                            <CheckCircle className="w-5 h-5" />
+                          ) : (
+                            <Circle className="w-5 h-5" />
+                          )}
+                        </button>
+                        <span 
+                          className={`flex-1 break-words ${
+                            task.completed 
+                              ? "text-gray-500 line-through" 
+                              : "text-gray-800"
+                          }`}
+                        >
                           {task.text}
                         </span>
                         <button
@@ -323,7 +360,7 @@ export default function ToDoList() {
             {/* Task Counter */}
             {tasks.length > 0 && (
               <div className="mt-6 text-center text-gray-600">
-                {tasks.length} {tasks.length === 1 ? "task" : "tasks"} total
+                {tasks.filter(t => t.completed).length} of {tasks.length} {tasks.length === 1 ? "task" : "tasks"} completed
               </div>
             )}
           </div>
